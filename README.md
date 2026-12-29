@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-<a href="https://github.com/eliaszpiotr/Work-Schedule/releases/tag/v0.2.0">
-  <img src="https://img.shields.io/badge/release-v0.2.0-blue" alt="Release v0.2.0"></a>
+<a href="https://github.com/eliaszpiotr/Work-Schedule/releases/tag/v0.3.0">
+  <img src="https://img.shields.io/badge/release-v0.3.0-blue" alt="Release v0.3.0"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12"></a>
   <a href="https://doc.qt.io/qtforpython-6/"><img src="https://img.shields.io/badge/UI-PySide6-41CD52?logo=qt&logoColor=white" alt="PySide6"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-663399" alt="GNU AGPL 3.0 only"></a>
@@ -58,7 +58,25 @@ Accepted input formats include:
 
 Each employee can have at most one shift per day. A shift must end later than it starts and cannot cross midnight. Empty cells remove previously assigned shifts.
 
-For a non-working day, enter `ZCh` (sick leave), `U` (vacation), `WN` (time off for overtime), or `OD` (child care leave) in the same cell when using Polish. In English, the same entries appear as the short codes `SL`, `V`, `TO`, and `CC`. The full Polish or English description is accepted too. Hover over the `?` beside the codes to see their meanings in the interface language. The codes in printed schedules follow the chosen print language and do not add to working-hour totals. Replacing a shift with a code, or a code with a shift, updates that cell immediately.
+Enter an absence code or its full Polish or English name in place of a shift. The editor also accepts `L4` for `ZCh`. Hover over `?` for the full list. Printed legends show only codes used on that page. All codes, including training, contribute zero working hours.
+
+| Polish | English | Meaning |
+| --- | --- | --- |
+| ZCh | SL | Sick leave |
+| U | V | Vacation |
+| WN | TO | Time off in lieu |
+| OD | CC | Child care leave |
+| UŻ | DL | Leave on demand |
+| UB | UL | Unpaid leave |
+| UO | SP | Special leave |
+| UM | ML | Maternity leave |
+| UR | PL | Parental leave |
+| UW | ECL | Extended child care leave |
+| WS | SO | Day off in lieu of saturday |
+| WŚ | HO | Day off in lieu of a public holiday |
+| W | DO | Day off |
+| SZ | TR | Training |
+| NN | UA | Unexcused absence |
 
 The editor calculates totals per employee and visually distinguishes closed days, public holidays, insufficient pharmacist coverage, and shifts extending beyond the pharmacy's opening hours.
 
@@ -234,7 +252,7 @@ The automated test suite covers the schema, migrations, transaction handling, bu
 1. Update the version in `pyproject.toml` and `src/work_scheduler/__init__.py`.
 2. Update `packaging/RELEASE_NOTES.md` to describe the new version.
 3. Merge the reviewed changes into the protected `main` branch.
-4. Push a version tag such as `v0.2.0`.
+4. Push a version tag such as `v0.3.0`.
 
 Pushing the tag starts the `Release` workflow, which runs the test suite and Ruff, builds the desktop packages on macOS (Apple Silicon and Intel), Windows, and Linux, and opens a draft GitHub Release with the four downloads attached. Review the draft and publish it.
 

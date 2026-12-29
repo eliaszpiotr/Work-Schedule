@@ -3,6 +3,18 @@ finalizing, and printing employee work schedules in small pharmacies. It runs
 entirely on your own computer: no account, no server, and no internet connection.
 All operational data stays in a private local SQLite database.
 
+## New in 0.3.0
+
+- Enter 15 absence and day codes in Polish or English. Type `L4` for sick leave.
+  Codes replace a shift and add no working hours, including training (`SZ`).
+- See only the codes used on each page in the PDF and print legends.
+- Save reusable rules for Saturday assignments and pharmacist coverage.
+  Choose whether each rule warns or blocks finalization.
+- Use the refreshed interface with improved layouts for smaller windows.
+
+Before upgrading, back up your existing database. The application updates the
+database schema on startup.
+
 ## Downloads
 
 | Platform | File | Notes |
