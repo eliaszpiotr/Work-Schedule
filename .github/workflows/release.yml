@@ -5,23 +5,39 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing tag for a draft (e.g. v0.3.0). Leave empty to test builds only."
+        required: false
+        type: string
+
+env:
+  RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag || '' }}
 
 permissions:
   contents: read
 
 jobs:
   test:
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
     runs-on: ubuntu-latest
     steps:
+      - name: Validate tag
+        if: env.RELEASE_TAG != ''
+        shell: bash
+        run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]'
       - uses: actions/checkout@v4
+        id: source
+        with:
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
       - name: Verify release version
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
+        if: env.RELEASE_TAG != ''
         run: |
           python - <<'PY'
           import ast
@@ -65,23 +81,44 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest
 
-  build:
+  draft:
     needs: test
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-26
-            artifact: work-scheduler-macos-arm64
-          - os: macos-15-intel
-            artifact: work-scheduler-macos-x86_64
-          - os: windows-latest
-            artifact: work-scheduler-windows-x86_64
-          - os: ubuntu-22.04
-            artifact: work-scheduler-linux-x86_64
-    runs-on: ${{ matrix.os }}
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '' && github.event_name == 'workflow_dispatch'
+    concurrency: draft-${{ inputs.release_tag || github.ref_name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.test.outputs.revision }}
+          persist-credentials: false
+      - name: Create or reuse an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$RELEASE_TAG" --json isDraft >/dev/null; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft \
+              --title "Work Scheduler $RELEASE_TAG" \
+              --notes-file packaging/RELEASE_NOTES.md
+          fi
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true || {
+            echo "::error::This release is already published."
+            exit 1
+          }
+
+  build_windows:
+    needs: test
+    runs-on: windows-latest
+    env: &windows_package
+      PACKAGE: work-scheduler-windows-x86_64
+      FILE: work-scheduler-windows-x86_64.zip
+    steps: &build_steps
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.test.outputs.revision }}
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -106,41 +143,92 @@ jobs:
         run: |
           hdiutil create -volname "Work Scheduler" \
             -srcfolder "dist/Work Scheduler.app" \
-            -ov -format UDZO "${{ matrix.artifact }}.dmg"
+            -ov -format UDZO "${{ env.PACKAGE }}.dmg"
       - name: Package (Windows)
         if: runner.os == 'Windows'
-        run: Compress-Archive -Path "dist/Work Scheduler/*" -DestinationPath "${{ matrix.artifact }}.zip"
+        run: Compress-Archive -Path "dist/Work Scheduler/*" -DestinationPath "${{ env.PACKAGE }}.zip"
       - name: Package (Linux)
         if: runner.os == 'Linux'
-        run: tar -czf "${{ matrix.artifact }}.tar.gz" -C dist "Work Scheduler"
+        run: tar -czf "${{ env.PACKAGE }}.tar.gz" -C dist "Work Scheduler"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: |
-            *.dmg
-            *.zip
-            *.tar.gz
+          name: ${{ env.PACKAGE }}
+          path: ${{ env.FILE }}
           if-no-files-found: error
 
-  release:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+  build_linux:
+    needs: test
+    runs-on: ubuntu-22.04
+    env: &linux_package
+      PACKAGE: work-scheduler-linux-x86_64
+      FILE: work-scheduler-linux-x86_64.tar.gz
+    steps: *build_steps
+
+  build_intel:
+    needs: test
+    runs-on: macos-15-intel
+    env: &intel_package
+      PACKAGE: work-scheduler-macos-x86_64
+      FILE: work-scheduler-macos-x86_64.dmg
+    steps: *build_steps
+
+  build_arm64:
+    needs: test
+    runs-on: macos-26
+    env: &arm64_package
+      PACKAGE: work-scheduler-macos-arm64
+      FILE: work-scheduler-macos-arm64.dmg
+    steps: *build_steps
+
+  attach_windows:
+    needs: [draft, build_windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@v4
+    env: *windows_package
+    steps: &attach_steps
       - uses: actions/download-artifact@v4
         with:
+          name: ${{ env.PACKAGE }}
           path: artifacts
-          merge-multiple: true
-      - name: Publish draft release
+      - name: Attach missing file to unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --draft \
-            --title "Work Scheduler ${GITHUB_REF_NAME}" \
-            --notes-file packaging/RELEASE_NOTES.md \
-            artifacts/*
+          set -euo pipefail
+          test -s "artifacts/$FILE"
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true || {
+            echo "::error::Refusing to modify a published or unavailable release."
+            exit 1
+          }
+          if gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fxq "$FILE"; then
+            echo "Already attached: $FILE"
+          else
+            gh release upload "$RELEASE_TAG" "artifacts/$FILE"
+          fi
+
+  attach_linux:
+    needs: [draft, build_linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env: *linux_package
+    steps: *attach_steps
+
+  attach_intel:
+    needs: [draft, build_intel]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env: *intel_package
+    steps: *attach_steps
+
+  attach_arm64:
+    needs: [draft, build_arm64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env: *arm64_package
+    steps: *attach_steps
