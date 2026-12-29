@@ -181,6 +181,17 @@ _PILL_FIELDS = {
     "ZCh": ("sick_surface", "sick_ink"),
     "WN": ("overtime_surface", "overtime_ink"),
     "OD": ("care_surface", "care_ink"),
+    "UŻ": ("leave_surface", "leave_ink"),
+    "UB": ("leave_surface", "leave_ink"),
+    "UO": ("leave_surface", "leave_ink"),
+    "UM": ("leave_surface", "leave_ink"),
+    "UR": ("leave_surface", "leave_ink"),
+    "UW": ("leave_surface", "leave_ink"),
+    "WS": ("overtime_surface", "overtime_ink"),
+    "WŚ": ("overtime_surface", "overtime_ink"),
+    "W": ("overtime_surface", "overtime_ink"),
+    "SZ": ("care_surface", "care_ink"),
+    "NN": ("sick_surface", "sick_ink"),
 }
 
 

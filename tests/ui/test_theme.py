@@ -50,7 +50,7 @@ class TestTokens:
 
 
 @pytest.mark.parametrize("palette", [LIGHT, DARK], ids=["light", "dark"])
-@pytest.mark.parametrize("kind", ["work", "U", "ZCh", "WN", "OD"])
+@pytest.mark.parametrize("kind", ["work", *ABSENCE_LABELS])
 def test_every_pill_reads_at_aa(palette, kind) -> None:
     fill, ink = pill_colours(kind, palette)
 

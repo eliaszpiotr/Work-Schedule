@@ -23,7 +23,8 @@ from work_scheduler.export.paint import (
     SUNDAY_FILL,
     Sheet,
 )
-from work_scheduler.i18n import Language
+from work_scheduler.i18n import Language, translate
+from work_scheduler.services.absence import ABSENCE_LABELS, display_absence
 from work_scheduler.services.report import Person, ScheduleReport, suggested_filename
 from work_scheduler.services.schedule_service import DayInfo, days_between
 
@@ -126,6 +127,28 @@ class TestOrientation:
 
 
 class TestContents:
+    @pytest.mark.parametrize("language", [Language.PL, Language.EN])
+    def test_full_absence_legend_is_scoped_to_each_page(
+        self, tmp_path: Path, application, language: Language
+    ) -> None:
+        start, end = date(2026, 8, 1), date(2026, 8, 31)
+        employee = person("Anna", [])
+        employee.absences.update(zip(days_between(start, end), ABSENCE_LABELS, strict=False))
+        report = ScheduleReport(
+            name="August",
+            start_date=start,
+            end_date=end,
+            days=timeline(start, end),
+            people=[employee, person("Jan", [])],
+            language=language,
+        )
+        document = read(save_pdf(report, tmp_path / "codes.pdf"))
+        for code in ABSENCE_LABELS:
+            entry = f"{display_absence(code, language)} — {translate(f'absence.{code}', language)}"
+            for page in (0, 1, 2):
+                assert entry in text_of(document, page)
+            assert entry not in text_of(document, 3)
+
     def test_absence_is_printed_on_team_and_person_pages(
         self,
         tmp_path: Path,

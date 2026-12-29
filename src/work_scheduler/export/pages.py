@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from itertools import batched
 
 from PySide6.QtCore import QPointF, QRectF
 
@@ -17,7 +18,7 @@ from work_scheduler.export.paint import (
     Sheet,
 )
 from work_scheduler.i18n import Language, month_name, month_short, translate, weekday_short
-from work_scheduler.services.absence import display_absence
+from work_scheduler.services.absence import ABSENCE_LABELS, display_absence
 from work_scheduler.services.report import Person, ScheduleReport
 from work_scheduler.services.schedule_service import DayInfo
 from work_scheduler.services.time_text import format_hours, format_range
@@ -70,6 +71,25 @@ def period_words(report: ScheduleReport) -> str:
     return report.period
 
 
+LEGEND_ROW = 15
+
+
+def _legend(codes: set[str], language: Language) -> list[str]:
+    entries = [
+        f"{display_absence(code, language)} — {translate(f'absence.{code}', language)}"
+        for code in ABSENCE_LABELS
+        if code in codes
+    ]
+    return [" · ".join(row) for row in batched(entries, 4)]
+
+
+def _draw_legend(sheet: Sheet, lines: list[str]) -> None:
+    y = sheet.height - len(lines) * LEGEND_ROW - 2
+    for line in lines:
+        sheet.shrunk_text(QRectF(0, y, sheet.width, LEGEND_ROW), line, sheet.font(7.6), MUTED, LEFT)
+        y += LEGEND_ROW
+
+
 def draw_grid(sheet: Sheet, report: ScheduleReport, *, totals: bool) -> None:
     """Days down the side, people across the top — the whole period on one sheet."""
     lang = report.language
@@ -80,7 +100,8 @@ def draw_grid(sheet: Sheet, report: ScheduleReport, *, totals: bool) -> None:
     )
 
     columns = max(len(report.people), 1)
-    reserved = 18
+    legend = _legend({code for person in report.people for code in person.absences.values()}, lang)
+    reserved = max(18, len(legend) * LEGEND_ROW + 3)
     head_units = 1.8 if totals else 1.2
     units = len(report.days) + head_units + (1.4 if totals else 0)
     row_height = min((sheet.height - top - reserved) / units, MAX_ROW_HEIGHT)
@@ -197,14 +218,7 @@ def draw_grid(sheet: Sheet, report: ScheduleReport, *, totals: bool) -> None:
         for upper, lower in spans:
             sheet.painter.drawLine(QPointF(x, upper), QPointF(x, lower))
 
-    if any(person.absences for person in report.people):
-        sheet.shrunk_text(
-            QRectF(0, sheet.height - 17, sheet.width, 15),
-            translate("absence.legend", report.language),
-            sheet.font(7.6),
-            MUTED,
-            LEFT,
-        )
+    _draw_legend(sheet, legend)
 
 
 def draw_person(sheet: Sheet, report: ScheduleReport, person: Person) -> None:
@@ -222,7 +236,10 @@ def draw_person(sheet: Sheet, report: ScheduleReport, person: Person) -> None:
     weeks = (report.start_date.weekday() + len(report.days) + 6) // 7
     column = sheet.width / 7
     labels = 26
-    available = sheet.height - top - labels - TOTALS_BAR - (18 if person.absences else 0)
+    legend = _legend(set(person.absences.values()), lang)
+    available = (
+        sheet.height - top - labels - TOTALS_BAR - (len(legend) * LEGEND_ROW + 3 if legend else 0)
+    )
     cell_height = min(available / max(weeks, 1), MAX_CELL_HEIGHT)
 
     # A filled band, not a second heavy rule: one already sits under the heading, and
@@ -261,14 +278,7 @@ def draw_person(sheet: Sheet, report: ScheduleReport, person: Person) -> None:
         INK,
         RIGHT,
     )
-    if person.absences:
-        sheet.shrunk_text(
-            QRectF(0, sheet.height - 17, sheet.width, 15),
-            translate("absence.legend", report.language),
-            sheet.font(7.6),
-            MUTED,
-            LEFT,
-        )
+    _draw_legend(sheet, legend)
 
 
 def _calendar_cell(  # noqa: ANN001 - info is a DayInfo or nothing

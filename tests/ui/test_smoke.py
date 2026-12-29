@@ -175,9 +175,7 @@ def _bounds(image, colour: str, inside=None) -> tuple[int, int, int, int] | None
         for x in range(left, right + 1)
         if all(
             abs(a - b) <= 8
-            for a, b in zip(
-                image.pixelColor(x, y).getRgb()[:3], target.getRgb()[:3], strict=True
-            )
+            for a, b in zip(image.pixelColor(x, y).getRgb()[:3], target.getRgb()[:3], strict=True)
         )
     ]
     if not hits:
